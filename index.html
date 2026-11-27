@@ -15,7 +15,6 @@ input[type=range]{width:100%}
 .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 button{background:#1c1c1c;color:#eee;border:1px solid #444;border-radius:8px;padding:9px 12px;font-size:14px;cursor:pointer}
 button:active{background:#333}
-button.on{background:#2b2150;border-color:#b08cff;color:#fff}
 .bal{font-size:13px;color:#999;margin-top:8px}
 </style>
 </head>
@@ -27,13 +26,12 @@ button.on{background:#2b2150;border-color:#b08cff;color:#fff}
     <div class="row"><label for="load">Hausverbrauch</label><input id="load" type="range" min="0" max="8" step="0.1" value="1.8"><output id="loado"></output></div>
     <div class="row"><label for="batt">Akku (– entlädt)</label><input id="batt" type="range" min="-5" max="5" step="0.1" value="1.5"><output id="battoo"></output></div>
     <div class="row"><label for="soc">Akku-Stand</label><input id="soc" type="range" min="0" max="100" step="1" value="56"><output id="soco"></output></div>
-    <div class="row"><label for="car">Auto (– speist)</label><input id="car" type="range" min="0" max="11" step="0.1" value="3.7"><output id="caro"></output></div>
+    <div class="row"><label for="car">Auto (– entlädt)</label><input id="car" type="range" min="-11" max="11" step="0.1" value="3.7"><output id="caro"></output></div>
     <div class="row"><label for="csoc">Auto-Stand</label><input id="csoc" type="range" min="0" max="100" step="1" value="40"><output id="csoco"></output></div>
     <div class="row"><label for="dens">Smiley-Menge</label><input id="dens" type="range" min="0.5" max="1.5" step="0.05" value="1"><output id="denso"></output></div>
     <div class="row"><label for="tempo">Tempo</label><input id="tempo" type="range" min="0.3" max="2.5" step="0.05" value="0.6"><output id="tempoo"></output></div>
   </div>
   <div class="btns">
-    <button id="v2h">V2H: aus</button>
     <button id="s1">Sonnig, Überschuss</button>
     <button id="s2">Abend, Akku entlädt</button>
     <button id="s3">Nacht, Netzbezug</button>
@@ -148,7 +146,8 @@ button.on{background:#2b2150;border-color:#b08cff;color:#fff}
   // ===== Werte und Energiebilanz =====
   // batt: + lädt, – entlädt. car: + lädt, – speist das Haus (nur mit V2H).
   var vals = { pv: 4.2, load: 1.8, batt: 1.5, soc: 56, car: 3.7, csoc: 40 };
-  var v2h = false, tempo = 0.6, dens = 1;
+  var v2h = true;      // das Auto kann immer ins Haus speisen (Vehicle-to-Home)
+  var tempo = 0.6, dens = 1;
   var BATT_MIN = 9;    // unter diesem Ladestand (%) entlädt der Akku nicht mehr
   var CAR_MIN = 20;    // unter diesem Ladestand (%) speist das Auto nicht mehr ins Haus
   var eff = { batt: 0, car: 0 };   // tatsächliche Leistung nach Ladestand-Grenzen
@@ -405,10 +404,11 @@ button.on{background:#2b2150;border-color:#b08cff;color:#fff}
     var chg = Math.max(eff.batt, 0), dis = Math.max(-eff.batt, 0);
     var bFull = vals.soc >= 100 && vals.batt > 0.02, bEmpty = vals.soc <= BATT_MIN && vals.batt < -0.02;
     var cFull = vals.csoc >= 100 && vals.car > 0.02;
+    var cReserve = vals.csoc <= CAR_MIN && vals.car < -0.02;
     var gAbs = Math.abs(gridNet);
     var gLabel = gridNet > 0.02 ? 'Netzbezug' : gridNet < -0.02 ? 'Einspeisung' : 'Netz';
     var bLabel = (chg > 0.02 ? 'Akku lädt' : dis > 0.02 ? 'Akku entlädt' : bFull ? 'Akku voll' : bEmpty ? 'Akku leer' : 'Akku') + ' · ' + Math.round(vals.soc) + ' %';
-    var cLabel = (carNet > 0.02 ? 'Auto lädt' : carNet < -0.02 ? 'Auto speist Haus' : cFull ? 'Auto voll' : 'Auto') + ' · ' + Math.round(vals.csoc) + ' %';
+    var cLabel = (carNet > 0.02 ? 'Auto lädt' : carNet < -0.02 ? 'Auto speist Haus' : cFull ? 'Auto voll' : cReserve ? 'Auto Reserve' : 'Auto') + ' · ' + Math.round(vals.csoc) + ' %';
 
     station('sun',   'sun',   vals.pv,   vals.pv / 8,   vals.pv / 8,   'Erzeugung', true);
     station('house', 'house', vals.load, vals.load / 6, vals.load / 6, 'Verbrauch', true);
@@ -425,13 +425,6 @@ button.on{background:#2b2150;border-color:#b08cff;color:#fff}
   // ===== Bedienung =====
   var el = function (id) { return document.getElementById(id); };
   function f1(x) { return x.toFixed(1).replace('.', ','); }
-  function applyV2H() {
-    var c = el('car');
-    c.min = v2h ? '-11' : '0';
-    if (!v2h && parseFloat(c.value) < 0) c.value = '0';
-    el('v2h').textContent = 'V2H: ' + (v2h ? 'an' : 'aus');
-    el('v2h').className = v2h ? 'on' : '';
-  }
   function readUI() {
     vals.pv = parseFloat(el('pv').value);
     vals.load = parseFloat(el('load').value);
@@ -452,16 +445,14 @@ button.on{background:#2b2150;border-color:#b08cff;color:#fff}
     computeFlows();
     el('bal').textContent = (gridNet > 0.02 ? 'Netzbezug ' + f1(gridNet) + ' kW'
       : gridNet < -0.02 ? 'Einspeisung ' + f1(-gridNet) + ' kW' : 'Netz ausgeglichen')
-      + (v2h && vals.car < 0 && carNet > vals.car + 0.05 ? ' · Auto speist nur so viel, wie das Haus braucht (' + f1(-carNet) + ' kW)' : '');
+      + (vals.car < 0 && carNet > eff.car + 0.05 && carNet > vals.car + 0.05 ? ' · Auto speist nur so viel, wie das Haus braucht (' + f1(-carNet) + ' kW)' : '');
   }
   function setAll(pv, load, batt, soc, car, csoc, v) {
-    v2h = !!v; applyV2H();
     el('pv').value = pv; el('load').value = load; el('batt').value = batt; el('soc').value = soc;
     el('car').value = car; el('csoc').value = csoc;
     readUI();
   }
   ['pv', 'load', 'batt', 'soc', 'car', 'csoc', 'tempo', 'dens'].forEach(function (id) { el(id).addEventListener('input', readUI); });
-  el('v2h').addEventListener('click', function () { v2h = !v2h; applyV2H(); readUI(); });
   el('s1').addEventListener('click', function () { setAll(9, 1.6, 3, 48, 4, 35, false); });
   el('s2').addEventListener('click', function () { setAll(0.3, 2.8, -2.5, 62, 0, 70, false); });
   el('s3').addEventListener('click', function () { setAll(0, 0.9, 0, 8, 0, 70, false); });
@@ -482,7 +473,6 @@ button.on{background:#2b2150;border-color:#b08cff;color:#fff}
     requestAnimationFrame(frame);
   }
   resize();
-  applyV2H();
   readUI();
   requestAnimationFrame(frame);
 
