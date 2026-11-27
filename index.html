@@ -176,19 +176,20 @@ button:active{background:#333}
     f.bh = Math.min(disRem, loadRem); disRem -= f.bh; loadRem -= f.bh;
     f.bc = Math.min(disRem, carRem);  disRem -= f.bc; carRem -= f.bc;
     f.bg = disRem;
-    // V2H: das Auto deckt höchstens den Rest des Hausbedarfs
+    // Auto entlädt wie der Akku: zuerst Rest des Hausbedarfs (V2H), der Überschuss geht ins Netz
     f.ch = Math.min(vReq, loadRem); loadRem -= f.ch;
+    f.cg = vReq - f.ch;
     // Rest kommt aus dem Netz
     f.gh = loadRem; f.gc = carRem; f.gb = chgRem;
     flows = f;
-    gridNet = f.gh + f.gc + f.gb - f.sg - f.bg;     // + Bezug, – Einspeisung
-    carNet = Math.max(eff.car, 0) - f.ch;          // + lädt, – speist
+    gridNet = f.gh + f.gc + f.gb - f.sg - f.bg - f.cg;     // + Bezug, – Einspeisung
+    carNet = Math.max(eff.car, 0) - f.ch - f.cg;          // + lädt, – speist
   }
 
   var CONNS = [
     ['sh', 'sun', 'house'], ['sc', 'sun', 'car'], ['sb', 'sun', 'batt'], ['sg', 'sun', 'grid'],
     ['bh', 'batt', 'house'], ['bc', 'batt', 'car'], ['bg', 'batt', 'grid'],
-    ['ch', 'car', 'house'],
+    ['ch', 'car', 'house'], ['cg', 'car', 'grid'],
     ['gh', 'grid', 'house'], ['gc', 'grid', 'car'], ['gb', 'grid', 'batt']
   ].map(function (c, i) {
     return { key: c[0], from: c[1], to: c[2], idx: i, slots: [], pend: false,
@@ -408,7 +409,7 @@ button:active{background:#333}
     var gAbs = Math.abs(gridNet);
     var gLabel = gridNet > 0.02 ? 'Netzbezug' : gridNet < -0.02 ? 'Einspeisung' : 'Netz';
     var bLabel = (chg > 0.02 ? 'Akku lädt' : dis > 0.02 ? 'Akku entlädt' : bFull ? 'Akku voll' : bEmpty ? 'Akku leer' : 'Akku') + ' · ' + Math.round(vals.soc) + ' %';
-    var cLabel = (carNet > 0.02 ? 'Auto lädt' : carNet < -0.02 ? 'Auto speist Haus' : cFull ? 'Auto voll' : cReserve ? 'Auto Reserve' : 'Auto') + ' · ' + Math.round(vals.csoc) + ' %';
+    var cLabel = (carNet > 0.02 ? 'Auto lädt' : carNet < -0.02 ? 'Auto entlädt' : cFull ? 'Auto voll' : cReserve ? 'Auto Reserve' : 'Auto') + ' · ' + Math.round(vals.csoc) + ' %';
 
     station('sun',   'sun',   vals.pv,   vals.pv / 8,   vals.pv / 8,   'Erzeugung', true);
     station('house', 'house', vals.load, vals.load / 6, vals.load / 6, 'Verbrauch', true);
@@ -445,7 +446,7 @@ button:active{background:#333}
     computeFlows();
     el('bal').textContent = (gridNet > 0.02 ? 'Netzbezug ' + f1(gridNet) + ' kW'
       : gridNet < -0.02 ? 'Einspeisung ' + f1(-gridNet) + ' kW' : 'Netz ausgeglichen')
-      + (vals.car < 0 && carNet > eff.car + 0.05 && carNet > vals.car + 0.05 ? ' · Auto speist nur so viel, wie das Haus braucht (' + f1(-carNet) + ' kW)' : '');
+      + (flows.cg > 0.02 ? ' · davon ' + f1(flows.cg) + ' kW vom Auto ins Netz' : '');
   }
   function setAll(pv, load, batt, soc, car, csoc, v) {
     el('pv').value = pv; el('load').value = load; el('batt').value = batt; el('soc').value = soc;
