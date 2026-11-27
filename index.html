@@ -71,7 +71,7 @@ button.on{background:#2b2150;border-color:#b08cff;color:#fff}
   var ST = {
     sun:   { a: -90,  col: '#ffd23c', face: '#ffd23c', angry: false },
     house: { a: -18,  col: '#4aa3ff', face: '#4aa3ff', angry: false },
-    car:   { a: 54,   col: '#b08cff', face: '#b08cff', angry: false },
+    car:   { a: 54,   col: '#1f9d55', face: '#1f9d55', angry: false },
     batt:  { a: 126,  col: '#3ddc84', face: '#3ddc84', angry: false },
     grid:  { a: 198,  col: '#d8d8d8', face: '#ff5a4f', angry: true }
   };
@@ -271,12 +271,26 @@ button.on{background:#2b2150;border-color:#b08cff;color:#fff}
     if (!angry) {
       ctx.arc(x, y + 0.4, 3.1, 0.2 * Math.PI, 0.8 * Math.PI);
     } else {
-      ctx.moveTo(x - 4.2, y - 4.2); ctx.lineTo(x - 1.2, y - 2.6);
-      ctx.moveTo(x + 4.2, y - 4.2); ctx.lineTo(x + 1.2, y - 2.6);
-      ctx.moveTo(x - 2.6, y + 3.6);
-      ctx.arc(x, y + 4.6, 2.6, 1.2 * Math.PI, 1.8 * Math.PI);
+      // wütend: schräge Brauen, Zähne im offenen Mund
+      ctx.moveTo(x - 4.4, y - 4.6); ctx.lineTo(x - 1.1, y - 2.7);
+      ctx.moveTo(x + 4.4, y - 4.6); ctx.lineTo(x + 1.1, y - 2.7);
     }
     ctx.stroke();
+    if (angry) {
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.moveTo(x - 3.6, y + 2.2); ctx.lineTo(x + 3.6, y + 2.2);
+      ctx.lineTo(x + 2.8, y + 5.4); ctx.lineTo(x - 2.8, y + 5.4); ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = '#1b1b1b'; ctx.lineWidth = 0.7; ctx.lineJoin = 'round';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(x - 1.2, y + 2.2); ctx.lineTo(x - 1.0, y + 5.4);
+      ctx.moveTo(x + 1.2, y + 2.2); ctx.lineTo(x + 1.0, y + 5.4);
+      ctx.moveTo(x - 3.2, y + 3.8); ctx.lineTo(x + 3.2, y + 3.8);
+      ctx.lineWidth = 0.45;
+      ctx.stroke();
+    }
     ctx.globalAlpha = 1;
   }
 
