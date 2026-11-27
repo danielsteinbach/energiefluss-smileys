@@ -23,10 +23,10 @@ button:active{background:#333}
   <canvas id="c" width="800" height="800"></canvas>
   <div class="ctl">
     <div class="row"><label for="pv">PV-Leistung</label><input id="pv" type="range" min="0" max="12" step="0.1" value="4.2"><output id="pvo"></output></div>
-    <div class="row"><label for="load">Hausverbrauch</label><input id="load" type="range" min="0" max="8" step="0.1" value="1.8"><output id="loado"></output></div>
-    <div class="row"><label for="batt">Akku (– entlädt)</label><input id="batt" type="range" min="-5" max="5" step="0.1" value="1.5"><output id="battoo"></output></div>
-    <div class="row"><label for="soc">Akku-Stand</label><input id="soc" type="range" min="0" max="100" step="1" value="56"><output id="soco"></output></div>
-    <div class="row"><label for="car">Auto (– entlädt)</label><input id="car" type="range" min="-11" max="11" step="0.1" value="3.7"><output id="caro"></output></div>
+    <div class="row"><label for="load">Hausverbrauch</label><input id="load" type="range" min="0" max="8" step="0.1" value="5.8"><output id="loado"></output></div>
+    <div class="row"><label for="batt">Akku (– entlädt)</label><input id="batt" type="range" min="-5" max="5" step="0.1" value="-1.6"><output id="battoo"></output></div>
+    <div class="row"><label for="soc">Akku-Stand</label><input id="soc" type="range" min="0" max="100" step="1" value="90"><output id="soco"></output></div>
+    <div class="row"><label for="car">Auto (– entlädt)</label><input id="car" type="range" min="-11" max="11" step="0.1" value="-2.2"><output id="caro"></output></div>
     <div class="row"><label for="csoc">Auto-Stand</label><input id="csoc" type="range" min="0" max="100" step="1" value="40"><output id="csoco"></output></div>
     <div class="row"><label for="dens">Smiley-Menge</label><input id="dens" type="range" min="0.5" max="1.5" step="0.05" value="1"><output id="denso"></output></div>
     <div class="row"><label for="tempo">Tempo</label><input id="tempo" type="range" min="0.3" max="2.5" step="0.05" value="0.6"><output id="tempoo"></output></div>
@@ -145,11 +145,12 @@ button:active{background:#333}
 
   // ===== Werte und Energiebilanz =====
   // batt: + lädt, – entlädt. car: + lädt, – speist das Haus (nur mit V2H).
-  var vals = { pv: 4.2, load: 1.8, batt: 1.5, soc: 56, car: 3.7, csoc: 40 };
+  var vals = { pv: 4.2, load: 5.8, batt: -1.6, soc: 90, car: -2.2, csoc: 40 };
   var v2h = true;      // das Auto kann immer ins Haus speisen (Vehicle-to-Home)
   var tempo = 0.6, dens = 1;
   var BATT_MIN = 9;    // unter diesem Ladestand (%) entlädt der Akku nicht mehr
   var CAR_MIN = 20;    // unter diesem Ladestand (%) speist das Auto nicht mehr ins Haus
+  var want = { batt: 0, car: 0 };  // gewünschte Entladung laut Regler (nach Ladestand-Grenzen)
   var eff = { batt: 0, car: 0 };   // tatsächliche Leistung nach Ladestand-Grenzen
   var flows = {}, gridNet = 0, carNet = 0;
 
@@ -172,24 +173,32 @@ button:active{background:#333}
     f.sc = Math.min(pvRem, carRem);  pvRem -= f.sc; carRem -= f.sc;
     f.sb = Math.min(pvRem, chgRem);  pvRem -= f.sb; chgRem -= f.sb;
     f.sg = pvRem;
-    // Akku-Entladung: Haus, Auto, Rest ins Netz
-    f.bh = Math.min(disRem, loadRem); disRem -= f.bh; loadRem -= f.bh;
-    f.bc = Math.min(disRem, carRem);  disRem -= f.bc; carRem -= f.bc;
-    f.bg = disRem;
-    // Auto entlädt wie der Akku: zuerst Rest des Hausbedarfs (V2H), der Überschuss geht ins Netz
-    f.ch = Math.min(vReq, loadRem); loadRem -= f.ch;
-    f.cg = vReq - f.ch;
+    // Akku und Auto speisen NICHT ins Netz (nur PV darf einspeisen), sondern höchstens
+    // bis zum Hausbedarf. Wollen beide ins Haus speisen, wird der Bedarf anteilig geteilt.
+    f.bc = 0;
+    if (vReq > 0) {                                   // Auto entlädt: Akku und Auto teilen sich das Haus
+      var D = disB + vReq;
+      var k = D > loadRem ? loadRem / D : 1;
+      f.bh = disB * k; f.ch = vReq * k; loadRem -= f.bh + f.ch;
+    } else {                                          // Auto lädt oder ruht: Akku deckt Haus, dann Auto
+      f.bh = Math.min(disB, loadRem); loadRem -= f.bh;
+      f.bc = Math.min(disB - f.bh, carRem); carRem -= f.bc;
+      f.ch = 0;
+    }
     // Rest kommt aus dem Netz
     f.gh = loadRem; f.gc = carRem; f.gb = chgRem;
     flows = f;
-    gridNet = f.gh + f.gc + f.gb - f.sg - f.bg - f.cg;     // + Bezug, – Einspeisung
-    carNet = Math.max(eff.car, 0) - f.ch - f.cg;          // + lädt, – speist
+    gridNet = f.gh + f.gc + f.gb - f.sg;                   // + Bezug, – Einspeisung
+    eff.batt = chgB - (f.bh + f.bc);                       // tatsächliche Akku-Leistung
+    carNet = Math.max(ec, 0) - f.ch;                       // + lädt, – speist
+    eff.car = carNet;
+    want = { batt: disB, car: vReq };
   }
 
   var CONNS = [
     ['sh', 'sun', 'house'], ['sc', 'sun', 'car'], ['sb', 'sun', 'batt'], ['sg', 'sun', 'grid'],
-    ['bh', 'batt', 'house'], ['bc', 'batt', 'car'], ['bg', 'batt', 'grid'],
-    ['ch', 'car', 'house'], ['cg', 'car', 'grid'],
+    ['bh', 'batt', 'house'], ['bc', 'batt', 'car'],
+    ['ch', 'car', 'house'],
     ['gh', 'grid', 'house'], ['gc', 'grid', 'car'], ['gb', 'grid', 'batt']
   ].map(function (c, i) {
     return { key: c[0], from: c[1], to: c[2], idx: i, slots: [], pend: false,
@@ -406,11 +415,13 @@ button:active{background:#333}
     var chg = Math.max(eff.batt, 0), dis = Math.max(-eff.batt, 0);
     var bFull = vals.soc >= 100 && vals.batt > 0.02, bEmpty = vals.soc <= BATT_MIN && vals.batt < -0.02;
     var cFull = vals.csoc >= 100 && vals.car > 0.02;
+    var bIdle = want.batt > 0.02 && dis < 0.02;
+    var cIdle = want.car > 0.02 && carNet > -0.02;
     var cReserve = vals.csoc <= CAR_MIN && vals.car < -0.02;
     var gAbs = Math.abs(gridNet);
     var gLabel = gridNet > 0.02 ? 'Netzbezug' : gridNet < -0.02 ? 'Einspeisung' : 'Netz';
-    var bLabel = (chg > 0.02 ? 'Akku lädt' : dis > 0.02 ? 'Akku entlädt' : bFull ? 'Akku voll' : bEmpty ? 'Akku leer' : 'Akku') + ' · ' + Math.round(vals.soc) + ' %';
-    var cLabel = (carNet > 0.02 ? 'Auto lädt' : carNet < -0.02 ? 'Auto entlädt' : cFull ? 'Auto voll' : cReserve ? 'Auto Reserve' : 'Auto') + ' · ' + Math.round(vals.csoc) + ' %';
+    var bLabel = (chg > 0.02 ? 'Akku lädt' : dis > 0.02 ? 'Akku entlädt' : bFull ? 'Akku voll' : bEmpty ? 'Akku leer' : bIdle ? 'Akku bereit' : 'Akku') + ' · ' + Math.round(vals.soc) + ' %';
+    var cLabel = (carNet > 0.02 ? 'Auto lädt' : carNet < -0.02 ? 'Auto entlädt' : cFull ? 'Auto voll' : cReserve ? 'Auto Reserve' : cIdle ? 'Auto bereit' : 'Auto') + ' · ' + Math.round(vals.csoc) + ' %';
 
     station('sun',   'sun',   vals.pv,   vals.pv / 8,   vals.pv / 8,   'Erzeugung', true);
     station('house', 'house', vals.load, vals.load / 6, vals.load / 6, 'Verbrauch', true);
@@ -447,7 +458,7 @@ button:active{background:#333}
     computeFlows();
     el('bal').textContent = (gridNet > 0.02 ? 'Netzbezug ' + f1(gridNet) + ' kW'
       : gridNet < -0.02 ? 'Einspeisung ' + f1(-gridNet) + ' kW' : 'Netz ausgeglichen')
-      + (flows.cg > 0.02 ? ' · davon ' + f1(flows.cg) + ' kW vom Auto ins Netz' : '');
+      + (want.batt + want.car > -eff.batt - Math.min(eff.car, 0) + 0.05 ? ' · Akku und Auto speisen nicht ins Netz, nur bis zum Hausbedarf' : '');
   }
   function setAll(pv, load, batt, soc, car, csoc, v) {
     el('pv').value = pv; el('load').value = load; el('batt').value = batt; el('soc').value = soc;
