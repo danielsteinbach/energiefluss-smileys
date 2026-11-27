@@ -22,14 +22,14 @@ button:active{background:#333}
 <div class="wrap">
   <canvas id="c" width="800" height="800"></canvas>
   <div class="ctl">
-    <div class="row"><label for="pv">PV-Leistung</label><input id="pv" type="range" min="0" max="12" step="0.1" value="4.2"><output id="pvo"></output></div>
-    <div class="row"><label for="load">Hausverbrauch</label><input id="load" type="range" min="0" max="8" step="0.1" value="5.8"><output id="loado"></output></div>
-    <div class="row"><label for="batt">Akku (– entlädt)</label><input id="batt" type="range" min="-5" max="5" step="0.1" value="-1.6"><output id="battoo"></output></div>
-    <div class="row"><label for="soc">Akku-Stand</label><input id="soc" type="range" min="0" max="100" step="1" value="90"><output id="soco"></output></div>
-    <div class="row"><label for="car">Auto (– entlädt)</label><input id="car" type="range" min="-11" max="11" step="0.1" value="-2.2"><output id="caro"></output></div>
-    <div class="row"><label for="csoc">Auto-Stand</label><input id="csoc" type="range" min="0" max="100" step="1" value="40"><output id="csoco"></output></div>
-    <div class="row"><label for="dens">Smiley-Menge</label><input id="dens" type="range" min="0.5" max="1.5" step="0.05" value="1"><output id="denso"></output></div>
-    <div class="row"><label for="tempo">Tempo</label><input id="tempo" type="range" min="0.3" max="2.5" step="0.05" value="0.6"><output id="tempoo"></output></div>
+    <div class="row"><label for="pv">PV-Leistung</label><input autocomplete="off" id="pv" type="range" min="0" max="12" step="0.1" value="4.2"><output id="pvo"></output></div>
+    <div class="row"><label for="load">Hausverbrauch</label><input autocomplete="off" id="load" type="range" min="0" max="8" step="0.1" value="5.8"><output id="loado"></output></div>
+    <div class="row"><label for="batt">Akku (– entlädt)</label><input autocomplete="off" id="batt" type="range" min="-5" max="5" step="0.1" value="-1.6"><output id="battoo"></output></div>
+    <div class="row"><label for="soc">Akku-Stand</label><input autocomplete="off" id="soc" type="range" min="0" max="100" step="1" value="90"><output id="soco"></output></div>
+    <div class="row"><label for="car">Auto (– entlädt)</label><input autocomplete="off" id="car" type="range" min="-11" max="11" step="0.1" value="-2.2"><output id="caro"></output></div>
+    <div class="row"><label for="csoc">Auto-Stand</label><input autocomplete="off" id="csoc" type="range" min="0" max="100" step="1" value="40"><output id="csoco"></output></div>
+    <div class="row"><label for="dens">Smiley-Menge</label><input autocomplete="off" id="dens" type="range" min="0.5" max="1.5" step="0.05" value="1"><output id="denso"></output></div>
+    <div class="row"><label for="tempo">Tempo</label><input autocomplete="off" id="tempo" type="range" min="0.3" max="2.5" step="0.05" value="0.6"><output id="tempoo"></output></div>
   </div>
   <div class="btns">
     <button id="s1">Sonnig, Überschuss</button>
@@ -475,6 +475,15 @@ button:active{background:#333}
   });
   window.addEventListener('resize', resize);
 
+  // Beim Laden und Neuladen (F5) immer die Ausgangswerte setzen, auch wenn der Browser
+  // die letzten Reglerstände wiederherstellen will (Firefox, Handy-Browser, Zurück-Taste).
+  var DEFAULTS = { pv: 4.2, load: 5.8, batt: -1.6, soc: 90, car: -2.2, csoc: 40, dens: 1, tempo: 0.6 };
+  function applyDefaults() {
+    Object.keys(DEFAULTS).forEach(function (k) { el(k).value = DEFAULTS[k]; });
+    readUI();
+  }
+  window.addEventListener('pageshow', applyDefaults);
+
   // ===== Schleife =====
   var last = 0;
   function frame(t) {
@@ -486,7 +495,7 @@ button:active{background:#333}
     requestAnimationFrame(frame);
   }
   resize();
-  readUI();
+  applyDefaults();
   requestAnimationFrame(frame);
 
   // für Tests
