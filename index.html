@@ -69,7 +69,7 @@ button:active{background:#333}
   var ST = {
     sun:   { a: -90,  col: '#ffd23c', face: '#ffd23c', angry: false },
     house: { a: -18,  col: '#4aa3ff', face: '#4aa3ff', angry: false },
-    car:   { a: 54,   col: '#1f9d55', face: '#1f9d55', angry: false },
+    car:   { a: 54,   col: '#0f8040', face: '#0f8040', ink: '#eafff1', angry: false },
     batt:  { a: 126,  col: '#3ddc84', face: '#3ddc84', angry: false },
     grid:  { a: 198,  col: '#d8d8d8', face: '#ff5a4f', angry: true }
   };
@@ -269,14 +269,15 @@ button:active{background:#333}
 
   function fmtKW(p) { return p.toFixed(2).replace('.', ',') + 'kW'; }
 
-  function drawFace(x, y, col, angry, alpha) {
+  function drawFace(x, y, col, angry, alpha, ink) {
+    ink = ink || '#1b1b1b';
     ctx.globalAlpha = alpha;
     ctx.fillStyle = col;
     ctx.beginPath(); ctx.arc(x, y, HEAD, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#1b1b1b';
+    ctx.fillStyle = ink;
     ctx.beginPath(); ctx.arc(x - 2.3, y - 1.3, 0.95, 0, TAU); ctx.fill();
     ctx.beginPath(); ctx.arc(x + 2.3, y - 1.3, 0.95, 0, TAU); ctx.fill();
-    ctx.strokeStyle = '#1b1b1b'; ctx.lineWidth = 0.9; ctx.lineCap = 'round';
+    ctx.strokeStyle = ink; ctx.lineWidth = 0.9; ctx.lineCap = 'round';
     ctx.beginPath();
     if (!angry) {
       ctx.arc(x, y + 0.4, 3.1, 0.2 * Math.PI, 0.8 * Math.PI);
@@ -320,7 +321,7 @@ button:active{background:#333}
     }
     ctx.globalAlpha = 1;
     var h = posAt(path, sl.s);
-    drawFace(h.x, h.y, src.face, src.angry, fade);
+    drawFace(h.x, h.y, src.face, src.angry, fade, src.ink);
   }
 
   function ring(x, y, col, frac) {
