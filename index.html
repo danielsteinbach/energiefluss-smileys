@@ -149,13 +149,23 @@ button.on{background:#2b2150;border-color:#b08cff;color:#fff}
   // batt: + lädt, – entlädt. car: + lädt, – speist das Haus (nur mit V2H).
   var vals = { pv: 4.2, load: 1.8, batt: 1.5, soc: 56, car: 3.7, csoc: 40 };
   var v2h = false, tempo = 0.6, dens = 1;
+  var BATT_MIN = 9;    // unter diesem Ladestand (%) entlädt der Akku nicht mehr
+  var CAR_MIN = 20;    // unter diesem Ladestand (%) speist das Auto nicht mehr ins Haus
+  var eff = { batt: 0, car: 0 };   // tatsächliche Leistung nach Ladestand-Grenzen
   var flows = {}, gridNet = 0, carNet = 0;
 
   function computeFlows() {
     var pvRem = vals.pv, loadRem = vals.load;
-    var chgB = Math.max(vals.batt, 0), disB = Math.max(-vals.batt, 0);
-    var carRem = Math.max(vals.car, 0);
-    var vReq = v2h ? Math.max(-vals.car, 0) : 0;
+    // Ladestand-Grenzen: voller Akku lädt nicht mehr, leerer entlädt nicht mehr (Auto genauso)
+    var eb = vals.batt, ec = vals.car;
+    if (eb > 0 && vals.soc >= 100) eb = 0;
+    if (eb < 0 && vals.soc <= BATT_MIN) eb = 0;
+    if (ec > 0 && vals.csoc >= 100) ec = 0;
+    if (ec < 0 && vals.csoc <= CAR_MIN) ec = 0;
+    eff.batt = eb; eff.car = ec;
+    var chgB = Math.max(eb, 0), disB = Math.max(-eb, 0);
+    var carRem = Math.max(ec, 0);
+    var vReq = v2h ? Math.max(-ec, 0) : 0;
     var chgRem = chgB, disRem = disB;
     var f = {};
     // Vorrang der PV: Haus, dann Auto, dann Akku, Rest ins Netz
@@ -173,7 +183,7 @@ button.on{background:#2b2150;border-color:#b08cff;color:#fff}
     f.gh = loadRem; f.gc = carRem; f.gb = chgRem;
     flows = f;
     gridNet = f.gh + f.gc + f.gb - f.sg - f.bg;     // + Bezug, – Einspeisung
-    carNet = Math.max(vals.car, 0) - f.ch;          // + lädt, – speist
+    carNet = Math.max(eff.car, 0) - f.ch;          // + lädt, – speist
   }
 
   var CONNS = [
@@ -392,16 +402,18 @@ button.on{background:#2b2150;border-color:#b08cff;color:#fff}
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
 
-    var chg = Math.max(vals.batt, 0), dis = Math.max(-vals.batt, 0);
+    var chg = Math.max(eff.batt, 0), dis = Math.max(-eff.batt, 0);
+    var bFull = vals.soc >= 100 && vals.batt > 0.02, bEmpty = vals.soc <= BATT_MIN && vals.batt < -0.02;
+    var cFull = vals.csoc >= 100 && vals.car > 0.02;
     var gAbs = Math.abs(gridNet);
     var gLabel = gridNet > 0.02 ? 'Netzbezug' : gridNet < -0.02 ? 'Einspeisung' : 'Netz';
-    var bLabel = (chg > 0.02 ? 'Akku lädt' : dis > 0.02 ? 'Akku entlädt' : 'Akku') + ' · ' + Math.round(vals.soc) + ' %';
-    var cLabel = (carNet > 0.02 ? 'Auto lädt' : carNet < -0.02 ? 'Auto speist Haus' : 'Auto') + ' · ' + Math.round(vals.csoc) + ' %';
+    var bLabel = (chg > 0.02 ? 'Akku lädt' : dis > 0.02 ? 'Akku entlädt' : bFull ? 'Akku voll' : bEmpty ? 'Akku leer' : 'Akku') + ' · ' + Math.round(vals.soc) + ' %';
+    var cLabel = (carNet > 0.02 ? 'Auto lädt' : carNet < -0.02 ? 'Auto speist Haus' : cFull ? 'Auto voll' : 'Auto') + ' · ' + Math.round(vals.csoc) + ' %';
 
     station('sun',   'sun',   vals.pv,   vals.pv / 8,   vals.pv / 8,   'Erzeugung', true);
     station('house', 'house', vals.load, vals.load / 6, vals.load / 6, 'Verbrauch', true);
     station('grid',  'grid',  gAbs,      gAbs / 5,      gAbs / 5,      gLabel, true);
-    station('batt',  'batt',  Math.abs(vals.batt), vals.soc / 100, Math.abs(vals.batt) / 5, bLabel, false);
+    station('batt',  'batt',  Math.abs(eff.batt), vals.soc / 100, Math.abs(eff.batt) / 5, bLabel, false);
     station('car',   'car',   Math.abs(carNet), vals.csoc / 100, Math.abs(carNet) / 11, cLabel, false);
 
     CONNS.forEach(function (cn) {
